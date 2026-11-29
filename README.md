@@ -53,3 +53,11 @@ The medicine and supplement pickers use local US name catalogs from Drugs@FDA an
 The release audit records 47 source-verified interaction rules and two unverified entries. Only verified rules produce confirmed matches. Clinical review is outstanding. The [offline ML research tool](ml-research/README.md) is separate from patient-facing findings.
 
 Web and mobile default to the PharmAlert Supabase Edge Function over HTTPS. Supabase Auth identifies the user, and database row-level security scopes stored records. Email confirmation is disabled for new registrations. Local SQLite and the local HTTP server are used for development and CI. Legacy local records require verified ownership before migration. For the local web server and Vite proxy together, use `npm start`.
+
+## Optional AI label search for the demo
+
+Install Ollama on the laptop, run `ollama pull qwen2.5:0.5b` once, and leave Ollama running. From the repository run `npm run label-search` in a separate terminal. On this workspace the portable executable is under `%LOCALAPPDATA%\PharmAlert\Ollama`. Start the web app normally. In the checker enter recognized medicines, open **AI label search**, and select a pair. The verified report remains available through **Check interactions**.
+
+The laptop service listens on loopback port 8791. It looks up up to two recent single-ingredient openFDA labels per ingredient, also searches the bundled label snapshot, and sends up to eight eligible passages to the laptop's Ollama model. An online failure falls back to bundled passages. Displayed candidates retain the exact source text, label ID, version, and link. A candidate does not change the verified rules or saved report. A missing candidate cannot establish safety. Only recognized ingredient names enter the public search query. No API key is needed.
+
+For an Android development build connected by USB or emulator, run `adb reverse tcp:8791 tcp:8791` so device loopback reaches the laptop. A release build can opt in with `EXPO_PUBLIC_LABEL_REVIEW_URL` set to a reachable trusted HTTPS endpoint forwarding to the laptop service. Keep Ollama bound to localhost. For a hosted web demo using a local companion, set `PHARMALERT_REVIEW_ORIGIN` to the exact web origin and allow local-network access in the browser if prompted.

@@ -1,3 +1,4 @@
+import {medicinePairs,useLabelReview} from '../../../../packages/data-services/label-review';
 import { CatalogInput } from '../../components/catalog-input';
 import { useState } from 'react';
 import { Text,View,Linking } from 'react-native';
@@ -15,6 +16,16 @@ export function Evidence({report}:{report:Analysis}) {
     </View>):<Text style={styles.muted}>{evidenceMessages[pair.status as keyof typeof evidenceMessages]}</Text>}</View>)}
     <Text style={styles.muted}>{disclaimer}</Text></View>;
 }
+function LabelReview({items,report,endpoint}:{items:Substance[];report:Analysis|null;endpoint:string}){
+  const review=useLabelReview(endpoint);
+  const pairs=medicinePairs(items,report);
+  if(!pairs.length)return null;
+  return <View style={styles.card}><Button secondary title="AI label search" onPress={()=>review.setOpen(!review.open)}/>
+    {review.open&&<><Text>Select a pair to search openFDA and bundled labels with the laptop model.</Text>
+    {pairs.map(pair=><Button secondary disabled={review.busy} key={JSON.stringify(pair)} title={pair.join(' + ')} onPress={()=>void review.run(pair)}/>)}
+    <Text accessibilityLiveRegion="polite">{review.busy?'Searching labels…':review.result?.message}</Text>
+    {review.result?.candidates.map(c=><View key={c.id}><Text selectable>{c.quote}</Text><Button secondary title={c.ingredient+' label v'+c.version+' · '+c.origin} onPress={()=>void Linking.openURL(c.source)}/></View>)}</>}</View>;
+}
 export default function Checker(){
   const {api}=useSession();
   const [items,setItems]=useState<Substance[]>([{name:'',kind:'medicine'},{name:'',kind:'medicine'}]),[result,setResult]=useState<Analysis|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false);
@@ -27,5 +38,5 @@ export default function Checker(){
   </View>)}
   <Button title="Add substance" secondary disabled={busy||items.length===20} onPress={()=>{setItems([...items,{name:'',kind:'medicine'}]);setResult(null);}}/>
   <Button title={busy?'Checking…':'Check interactions'} disabled={busy} onPress={async()=>{setBusy(true);setResult(null);setError('');try{setResult(await api.check(items));}catch(e){setError((e as Error).message);}finally{setBusy(false);}}}/>
-  {!!error&&<Text style={styles.error}>{error}</Text>}{result&&<Evidence report={result}/>}</Page>;
+  {!!error&&<Text style={styles.error}>{error}</Text>}{result&&<Evidence report={result}/>}{(process.env.EXPO_PUBLIC_LABEL_REVIEW_URL||__DEV__)&&<LabelReview key={JSON.stringify(items)} items={items} report={result} endpoint={process.env.EXPO_PUBLIC_LABEL_REVIEW_URL || 'http://127.0.0.1:8791/review'}/>}</Page>;
 }

@@ -1,3 +1,4 @@
+import {medicinePairs,useLabelReview} from '../../../packages/data-services/label-review';
 import {signOutOnDevice} from '../../../packages/data-services/sign-out';
 import {CatalogInput} from './catalog-input';
 import { StrictMode, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
@@ -209,6 +210,16 @@ function BrowserAlerts({rows}:{rows:RecordRow[]}) {
     }}>{enabled?'Pause alerts':'Enable alerts'}</button></div>{status&&<p role="status">{status}</p>}</section>;
 }
 const kinds:Kind[]=['medicine','supplement','alcohol','food'];
+function LabelReview({items,report}:{items:Substance[];report:Analysis|null}){
+  const review=useLabelReview('http://127.0.0.1:8791/review');
+  const pairs=medicinePairs(items,report);
+  if(!pairs.length)return null;
+  return <section className="card"><button className="secondary" onClick={()=>review.setOpen(!review.open)}>AI label search</button>
+    {review.open&&<><p>Select a pair to search openFDA and bundled labels using Ollama on your laptop.</p>
+    {pairs.map(pair=><button className="secondary" key={JSON.stringify(pair)} disabled={review.busy} onClick={()=>void review.run(pair)}>{pair.join(' + ')}</button>)}
+    <p role="status">{review.busy?'Searching labels…':review.result?.message}</p>
+    {review.result?.candidates.map(c=><blockquote key={c.id}>{c.quote}<footer><a href={c.source} target="_blank" rel="noreferrer">{c.ingredient} label v{c.version} · {c.origin}</a></footer></blockquote>)}</>}</section>;
+}
 function Checker({api,data,refresh}:{api:Api;data:Data;refresh:()=>Promise<void>}) {
   const [items,setItems]=useState<Substance[]>([{name:'',kind:'medicine'},{name:'',kind:'medicine'}]);
   const [result,setResult]=useState<Analysis|null>(null), [error,setError]=useState(''),[busy,setBusy]=useState(false);
@@ -218,7 +229,7 @@ function Checker({api,data,refresh}:{api:Api;data:Data;refresh:()=>Promise<void>
       <datalist id="saved-names">{[...(data.medicines??[]),...(data.supplements??[])].map(row=><option key={row.id} value={String(row.name)}/>)}</datalist>
       {items.map((item,i)=><div className="checker-row" key={i}><label>Category<select disabled={busy} value={item.kind} onChange={event=>change(i,{kind:event.target.value as Kind,name:event.target.value==='alcohol'?'Alcohol':''})}>{kinds.map(kind=><option key={kind}>{kind}</option>)}</select></label>{item.kind!=='alcohol'&&<label>Substance {i+1}<CatalogInput kind={item.kind} value={item.name} disabled={busy} required saved={item.kind==='food'?[]:(data[item.kind==='medicine'?'medicines':'supplements']??[]).map(r=>String(r.name))} onChange={name=>change(i,{name})}/></label>}{items.length>2&&<button className="icon" disabled={busy} type="button" aria-label={'Remove substance '+(i+1)} onClick={()=>{setItems(items.filter((_,index)=>index!==i));setResult(null);}}><X size={17}/></button>}</div>)}
       <div className="actions"><button className="secondary" type="button" disabled={busy||items.length===20} onClick={()=>{setItems([...items,{name:'',kind:'medicine'}]);setResult(null);}}><Plus size={17}/> Add substance</button><button className="primary" disabled={busy}><ShieldCheck size={17}/>{busy?'Checking…':'Check interactions'}</button></div>
-    </form>{error&&<p className="error" role="alert">{error}</p>}</section>{result&&<Report report={result}/>}</>;
+    </form>{error&&<p className="error" role="alert">{error}</p>}</section>{result&&<Report report={result}/>}<LabelReview key={JSON.stringify(items)} items={items} report={result}/></>;
 }
 function Report({report}:{report:Analysis}) {
   return <section className="card"><div className="section-heading"><h2>Interaction report</h2><Exports title="Interaction report" rows={[report]}/></div>

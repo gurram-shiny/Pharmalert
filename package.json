@@ -17,7 +17,8 @@
     "test:backend": "node --test tests/integration/backend.test.mjs",
     "test:web": "node tests/web/selenium.mjs",
     "test:mobile": "node tests/mobile/appium.mjs",
-    "start": "node scripts/start-local.mjs"
+    "start": "node scripts/start-local.mjs",
+    "label-search": "node --experimental-strip-types label-search/server.ts"
   },
   "devDependencies": {
     "@types/node": "^24",
