@@ -31,6 +31,30 @@ def features(text, spans):
             "neg_between=" + str(any(w in NEGATIONS for w in between)),
             "comma_between=" + str("," in between),
             "coord_between=" + str(any(w in {",", ";", "and", "or"} for w in between) and len(between) <= 4)}
+    # Generalize relation wording without memorizing drug identities.
+    patterns = (
+        ("change", r"increas|decreas|reduc|elevat|enhanc|potentiat|lower|rais"),
+        ("metabolism", r"metabol|clearance|absorp|exposur|concentrat|bioavailab|excret"),
+        ("constraint", r"contraindicat|avoid|recommend|monitor|caution|adjust"),
+        ("together", r"concomit|coadminist|combin|concurr|simultan"),
+        ("mechanism", r"inhibit|induc|antagoni|interact|displac"),
+    )
+    segments = {"left": before[-7:], "gap": between, "right": after[:9]}
+    shape = []
+    for region, words in segments.items():
+        tags = []
+        for word in words:
+            tag = next((name for name, pattern in patterns if re.match(pattern, word)), None)
+            if tag:
+                keys.add("cue:" + region + ":" + tag)
+            tags.append(tag or ("NEG" if word in NEGATIONS else word))
+        shape.append(" ".join(tags))
+        for i in range(len(tags)-1):
+            keys.add("shape:" + region + ":" + " ".join(tags[i:i+2]))
+    keys.add("bridge:" + shape[1][:120])
+    keys.add("boundary:" + " ".join(before[-2:]) + "|" + " ".join(between[:2]) + "|" + " ".join(between[-2:]) + "|" + " ".join(after[:2]))
+    for region, words in segments.items():
+        keys.add("list:" + region + ":" + str(min(4, sum(w in {",","and","or",";"} for w in words))))
     for region, words in fields.items():
         max_n = 3 if region in ("between", "context") else 2
         for n in range(1, max_n + 1):

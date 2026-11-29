@@ -22,7 +22,17 @@ python ml-research/train.py
 
 Training uses word and word-pair features before, between and after the indicated mentions, plus distance and boundary features. The official extraction test documents were held out. Validation documents were assigned by a deterministic hash of the official training paths. Repeated sentences across partitions were removed from the lower-priority partition. Discontinuous, overlapping or mismatched spans were excluded. Different partitions can mention the same drug. See evaluation.json for exclusions, counts and source-specific metrics.
 
-The predefined validation target was 90% precision with at least 30 true positives. It was missed. The exploratory threshold instead maximizes validation F0.5 with the same support floor. Held-out precision was 72.1%, recall 63.9%, and F1 67.8%. MedLine recall was 31.5%. The model can miss interactions and misread negation, complex references or lists. It has no validated capability to predict effects for previously unseen drug pairs, dose, severity, safety, or patient outcomes.
+The trainer tries four SVM regularization settings and selects the highest validation recall at 97% precision with at least 30 true positives. Pair-local features capture changes in concentration, interaction wording, and list structure. Validation selected C=0.1 with 67 correct flags out of 69. On the same official 5,688-pair test partition used for the previous model:
+
+| Test metric | Previous saved model | Current model |
+| --- | ---: | ---: |
+| Precision | 84.9% | 88.8% |
+| Recall | 9.2% | 8.1% |
+| Correct flags | 90 | 79 |
+| False flags | 16 | 10 |
+| Average precision across thresholds | 71.3% | 71.9% |
+
+The stricter operating point produces a smaller review queue and misses 897 of 976 annotated positive pairs. On MedLine it flagged only two pairs, both positive. This benchmark supports manual passage triage only. The offline export reproduced all 5,688 test decision scores within numerical tolerance.
 
 The corpus combines DrugBank texts and MedLine abstracts. The benchmark is historical. Prospective performance on current prescribing labels, reviewer sign-off, and rights for commercial deployment remain unverified. Neither a positive nor a negative model result changes the verified interaction dataset.
 

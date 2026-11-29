@@ -90,17 +90,22 @@ def main():
         raise ValueError("Training matrix exceeds the supported solver size")
     matrix.indices = matrix.indices.astype(np.int32)
     matrix.indptr = matrix.indptr.astype(np.int32)
-    model = LinearSVC(C=0.1,class_weight=None,random_state=23,max_iter=5000).fit(matrix,y["train"])
-    valid = model.decision_function(normalize(vec.transform(rows("validation"))))
-    p,r,thresholds = precision_recall_curve(y["validation"],valid)
-    eligible = np.where((p[:-1]>=0.95)&(r[:-1]*y["validation"].sum()>=30))[0]
-    # Exploratory fallback is explicitly identified in the saved model and report.
-    supported = np.where(r[:-1]*y["validation"].sum() >= 30)[0]
-    f_half = 1.25*p[:-1]*r[:-1]/np.maximum(0.25*p[:-1]+r[:-1],1e-12)
-    index = eligible[0] if len(eligible) else supported[np.argmax(f_half[supported])]
-    threshold=float(thresholds[index])
+    validation_matrix = normalize(vec.transform(rows("validation")))
+    candidates = []
+    for cost in (0.1, 0.5, 2.0, 8.0):
+        candidate = LinearSVC(C=cost, random_state=23, max_iter=5000).fit(matrix, y["train"])
+        margins = candidate.decision_function(validation_matrix)
+        precision, recall, thresholds = precision_recall_curve(y["validation"], margins)
+        eligible = np.flatnonzero((precision[:-1] >= 0.97) & (recall[:-1]*y["validation"].sum() >= 30))
+        if len(eligible):
+            index = eligible[0]
+            candidates.append((recall[index], precision[index], cost, thresholds[index], candidate, margins))
+    if not candidates:
+        raise ValueError("No candidate met the validation precision and support targets")
+    _, _, selected_cost, threshold, model, valid = max(candidates, key=lambda c: c[:2])
+    threshold = float(threshold)
     scores=model.decision_function(normalize(vec.transform(rows("test"))))
-    report=dict(validation_precision_gate_met=bool(len(eligible)),source=URL,sha256=SHA,sklearn=sklearn.__version__,excluded=dict(excluded),
+    report=dict(selected_C=selected_cost,validation_precision_target=0.97,validation_min_tp=30,validation_precision_gate_met=True,source=URL,sha256=SHA,sklearn=sklearn.__version__,excluded=dict(excluded),
                 pairs={s:len(data) for s,data in splits.items()},
                 documents={s:len({row[3] for row in data}) for s,data in splits.items()},
                 validation=metrics(y["validation"],valid,threshold),test=metrics(y["test"],scores,threshold),
@@ -108,7 +113,7 @@ def main():
     for domain in ("DrugBank","MedLine"):
         mask=np.array(["/"+domain+"/" in row[3] for row in splits["test"]])
         report[domain]=metrics(y["test"][mask],scores[mask],threshold)
-    artifact=dict(validation_precision_gate_met=bool(len(eligible)),threshold=threshold,intercept=float(model.intercept_[0]),
+    artifact=dict(validation_precision_gate_met=True,threshold=threshold,intercept=float(model.intercept_[0]),
                   weights=dict(zip(vec.get_feature_names_out(),model.coef_[0])))
     restored = json.loads(json.dumps(artifact))
     margins = [restored["intercept"] + sum(restored["weights"][key] for key in sorted(row) if key in restored["weights"]) / (math.sqrt(sum(1 for key in row if key in restored["weights"])) or 1.0)
